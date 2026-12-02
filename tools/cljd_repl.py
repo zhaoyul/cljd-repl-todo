@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Bridge to ClojureDart's socket REPL (NOT nREPL).
+"""DEPRECATED: use tools/cljd_repl.bb (Babashka) instead. Kept as a fallback.
+
+Bridge to ClojureDart's socket REPL (NOT nREPL).
 
 Important: ClojureDart's host-side REPL gets wedged if a client connects,
 sends one form and immediately disconnects (broken pipe in the JVM watcher

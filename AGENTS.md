@@ -6,14 +6,14 @@
 
 ```bash
 cd <repo-root>
-python3 tools/cljd_repl.py '<clojuredart form>'
+bb tools/cljd_repl.bb '<clojuredart form>'
 ```
 
 端口从 `REPL.lock` 读取；app 必须先由 `clj -M:cljd flutter -d macos` 启动。
 
 CLI 会自动启动一个常驻桥接进程，它长期持有到 ClojureDart REPL 的唯一 TCP 连接。
 **不要自己用 nc 连了就断开**——那会让宿主 REPL 永久卡死。app 重启后先
-`python3 tools/cljd_repl.py --stop` 再调用。
+`bb tools/cljd_repl.bb --stop` 再调用。
 
 若 debug 连不上：检查 `macos/Runner/DebugProfile.entitlements` 里
 `com.apple.security.app-sandbox` 必须为 `false`（本地 ad-hoc 签名），

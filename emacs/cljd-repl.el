@@ -6,7 +6,7 @@
 ;;
 ;;   M-x cljd-repl-open   -- persistent comint buffer talking to the socket
 ;;                           REPL via `nc' (the path documented upstream).
-;;   M-x cljd-repl-eval   -- clean result through tools/cljd_repl.py, which
+;;   M-x cljd-repl-eval   -- clean result through tools/cljd_repl.bb, which
 ;;                           owns the single long-lived TCP connection.
 ;;
 ;; IMPORTANT: never connect with "nc" once, send one form and disconnect.
@@ -30,13 +30,13 @@ When nil, it is discovered by walking upwards from `default-directory'."
   :type 'directory
   :group 'cljd-repl)
 
-(defcustom cljd-repl-python "python3"
-  "Python interpreter used to run the bridge CLI."
+(defcustom cljd-repl-bb "bb"
+  "Babashka executable used to run the bridge CLI."
   :type 'string
   :group 'cljd-repl)
 
-(defcustom cljd-repl-cli "tools/cljd_repl.py"
-  "Path to the bridge CLI, relative to `cljd-repl-root'."
+(defcustom cljd-repl-cli "tools/cljd_repl.bb"
+  "Path to the Babashka bridge CLI, relative to `cljd-repl-root'."
   :type 'string
   :group 'cljd-repl)
 
@@ -74,10 +74,10 @@ When nil, it is discovered by walking upwards from `default-directory'."
         port))))
 
 (defun cljd-repl-call (form &optional raw)
-  "Send FORM through the Python bridge and return its printed result.
+  "Send FORM through the Babashka bridge and return its printed result.
 When RAW is non-nil, send FORM verbatim (needed by `pick!')."
   (let* ((default-directory (cljd-repl--root))
-         (args `(,cljd-repl-python ,(cljd-repl--cli-path)
+         (args `(,cljd-repl-bb ,(cljd-repl--cli-path)
                  ,@(when raw '("--raw"))
                  ,form))
          (cmd (mapconcat #'shell-quote-argument args " ")))
@@ -177,11 +177,11 @@ This is the Emacs equivalent of `C-u M-x inferior-lisp' + `nc localhost PORT'."
 
 ;;;###autoload
 (defun cljd-repl-stop-bridge ()
-  "Stop the Python bridge daemon (do this before restarting the app)."
+  "Stop the Babashka bridge daemon (do this before restarting the app)."
   (interactive)
   (let* ((default-directory (cljd-repl--root))
          (cmd (mapconcat #'shell-quote-argument
-                         `(,cljd-repl-python ,(cljd-repl--cli-path) "--stop")
+                         `(,cljd-repl-bb ,(cljd-repl--cli-path) "--stop")
                          " ")))
     (message "%s" (string-trim (shell-command-to-string cmd)))))
 

@@ -4,7 +4,7 @@ ClojureDart 的 REPL 是 **JVM 侧的 socket REPL，不是 nREPL**，所以 CIDE
 正确姿势是：让 Emacs 保持**一条持久 TCP 连接**，form 由宿主 JVM 编译成 Dart、经 hot reload 在 App 内执行。
 
 本目录提供 `emacs/cljd-repl.el`：一个可直接 load 的小客户端，配合项目里已有的
-`tools/cljd_repl.py` 桥接使用。
+`tools/cljd_repl.bb` 桥接使用。
 
 > ⚠️ 最重要的规矩：**不要连一次、发一条、然后断开**。
 > 任何连接关闭都会让宿主 REPL broken pipe 并永久卡死，只能重启 App。
@@ -28,7 +28,7 @@ ClojureDart 的 REPL 是 **JVM 侧的 socket REPL，不是 nREPL**，所以 CIDE
 
 `cljd-repl-root` 也可以不设，客户端会从当前目录向上找 `deps.edn`。
 
-需要 `nc`（macOS 自带）；`python3` 用于桥接 CLI。
+需要 `nc`（macOS 自带）；`bb`（Babashka）用于桥接 CLI。
 
 ---
 
@@ -77,7 +77,7 @@ M-x cljd-repl-open
 
 ### B. 干净结果的命令式调用（推荐给脚本/大模型）
 
-这些命令走 `tools/cljd_repl.py`，它持有唯一一条 TCP 连接，只把 `(prn form)` 的结果回传，
+这些命令走 `tools/cljd_repl.bb`，它持有唯一一条 TCP 连接，只把 `(prn form)` 的结果回传，
 不混入 Flutter 日志和 REPL prompt。
 
 | 命令 | 作用 |

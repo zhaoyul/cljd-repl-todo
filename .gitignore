@@ -53,6 +53,7 @@ REPL.lock
 
 # REPL bridge daemon
 .cljd-repl-bridge.sock
+.cljd-repl-bridge.port
 .cljd-repl-bridge.pid
 .cljd-repl-bridge.log
 

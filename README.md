@@ -3,6 +3,8 @@
 一个 macOS 原生 Todo app 的最小示例，重点不是 Todo 本身，而是**让大模型通过 REPL 实时读写全局状态、驱动 UI**。
 
 > Emacs 接入见 [EMACS.md](EMACS.md)，含可直接 load 的 `emacs/cljd-repl.el`。
+>
+> 前置工具：`clj` / Clojure CLI、Flutter + Xcode（macOS 构建）、Babashka (`bb`)。
 
 ---
 
@@ -65,7 +67,7 @@ src/todo/model.cljd   ; 纯 reducer + re-dash event/sub 注册（状态唯一真
 src/todo/view.cljd    ; 纯视图，只通过 subscribe/dispatch 和状态打交道
 src/todo/agent.cljd   ; REPL 控制面：给 LLM 的稳定 API
 src/todo/main.cljd    ; 启动、注册、初始化
-tools/cljd_repl.py    ; one-shot socket REPL 客户端（LLM 直接调）
+tools/cljd_repl.bb    ; Babashka 常驻桥接客户端（LLM 直接调）
 ```
 
 设计要点：**LLM 用的状态转移函数和 UI 按钮用的是同一批纯函数**（`model/add-todo`、`toggle-todo`…）。AI 不会另起一套"魔法改状态"，避免状态与界面逻辑漂移。
@@ -117,39 +119,39 @@ clj -M:cljd flutter -d macos
 
 ```bash
 # 读全局状态
-python3 tools/cljd_repl.py '(todo.agent/state)'
+bb tools/cljd_repl.bb '(todo.agent/state)'
 
 # 给 LLM 看的摘要版
-python3 tools/cljd_repl.py '(todo.agent/summary)'
+bb tools/cljd_repl.bb '(todo.agent/summary)'
 
 # 改全局状态（同步，UI 立刻重建）
-python3 tools/cljd_repl.py '(todo.agent/add! "用 REPL 加一条")'
-python3 tools/cljd_repl.py '(todo.agent/toggle! 1)'
-python3 tools/cljd_repl.py '(todo.agent/filter! :done)'
-python3 tools/cljd_repl.py '(todo.agent/seed!)'
+bb tools/cljd_repl.bb '(todo.agent/add! "用 REPL 加一条")'
+bb tools/cljd_repl.bb '(todo.agent/toggle! 1)'
+bb tools/cljd_repl.bb '(todo.agent/filter! :done)'
+bb tools/cljd_repl.bb '(todo.agent/seed!)'
 
 # 走 re-dash 标准事件队列（和点 UI 按钮同一条路径，异步）
-python3 tools/cljd_repl.py '(todo.agent/dispatch! [:todo.model/add "走事件队列"])'
+bb tools/cljd_repl.bb '(todo.agent/dispatch! [:todo.model/add "走事件队列"])'
 
 # Widget 手术：开启 picker → 在 app 上点一个 widget → 替换它
-python3 tools/cljd_repl.py '(pick!)'
-python3 tools/cljd_repl.py '(mount! (m/Text "AI 改的标题"))'
-python3 tools/cljd_repl.py '(mount! nil)'   ; 还原
+bb tools/cljd_repl.bb '(pick!)'
+bb tools/cljd_repl.bb '(mount! (m/Text "AI 改的标题"))'
+bb tools/cljd_repl.bb '(mount! nil)'   ; 还原
 ```
 
 ### 为什么需要一个常驻桥接进程
 
 **别用 `nc` 或"连一次、发一条、断开"的方式调这个 REPL。** 实测：客户端断开后，宿主 JVM 的 REPL 监听线程会 broken pipe，之后所有 eval 全部卡死（终端停在 `Performing hot reload...` 不再前进），只能重启 app。
 
-`tools/cljd_repl.py` 首次调用会启动一个小守护进程，它**始终持有那一条 TCP 连接**，通过本地 Unix socket 给每次 CLI 调用转发 form。这样 LLM 可以想调多少次就调多少次。
+`tools/cljd_repl.bb` 用 Babashka 实现，首次调用会启动一个小守护进程，它**始终持有那一条到 ClojureDart REPL 的 TCP 连接**，并通过本机 loopback 端口（写在 `.cljd-repl-bridge.port`）给每次 CLI 调用转发 form。这样 LLM 可以想调多少次就调多少次。请求/响应走 EDN，form 和结果都是 Clojure 数据，不用再在 Python 里拼正则。旧版 `tools/cljd_repl.py` 保留作后备，默认入口已切到 `.bb`。
 
 ```bash
-python3 tools/cljd_repl.py --stop     # 停桥接（重启 app 后也建议先停掉旧桥接）
-python3 tools/cljd_repl.py --daemon   # 前台常驻模式（见下方说明）
-python3 tools/cljd_repl.py --raw '(pick!)'   # 原样发送，不包 prn/标记
+bb tools/cljd_repl.bb --stop     # 停桥接（重启 app 后也建议先停掉旧桥接）
+bb tools/cljd_repl.bb --daemon   # 前台常驻模式（见下方说明）
+bb tools/cljd_repl.bb --raw '(pick!)'   # 原样发送，不包 prn/标记
 ```
 
-> **执行环境注意**：某些 agent/工具环境会在每条命令结束时回收它派生出的子进程，导致自动启动的守护进程在下一次调用时消失；而守护进程一断，宿主 REPL 就废，只能重启 app。在这种环境里先用受管的长驻任务启动 `python3 tools/cljd_repl.py --daemon`，再执行 CLI 调用。普通终端里自动启动即可。
+> **执行环境注意**：某些 agent/工具环境会在每条命令结束时回收它派生出的子进程，导致自动启动的守护进程在下一次调用时消失；而守护进程一断，宿主 REPL 就废，只能重启 app。在这种环境里先用受管的长驻任务启动 `bb tools/cljd_repl.bb --daemon`，再执行 CLI 调用。普通终端里自动启动即可。
 
 客户端用唯一标记包住 form，只截取 `(prn <form>)` 的结果，不会把 Flutter 日志和 REPL prompt 混进返回值。
 
@@ -163,7 +165,7 @@ python3 tools/cljd_repl.py --raw '(pick!)'   # 原样发送，不包 prn/标记
 ### 给大模型的工具说明（可直接贴给 agent）
 
 ```
-你有一个 CLI：python3 tools/cljd_repl.py '<clojuredart form>'
+你有一个 CLI：bb tools/cljd_repl.bb '<clojuredart form>'
 它把 form 送进正在运行的 ClojureDart app 的 REPL，并返回求值结果。
 
 规则：
