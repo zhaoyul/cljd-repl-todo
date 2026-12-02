@@ -1,0 +1,81 @@
+(ns todo.model
+  (:require [cljd.string :as str]
+            [hti.re-dash.core :as rd]))
+
+;; ---------------------------------------------------------------------------
+;; 状态唯一真源：纯 reducer。
+;; UI 事件和 REPL agent 都调用这里同一批函数，避免"AI 改的状态和界面逻辑不一致"。
+;; ---------------------------------------------------------------------------
+
+(def initial-db
+  {:todos []
+   :filter :all
+   :draft ""
+   :next-id 1})
+
+(defn add-todo [db title]
+  (let [title (str/trim (str title))]
+    (if (empty? title)
+      db
+      (-> db
+          (update :todos conj {:id (:next-id db)
+                               :title title
+                               :done? false})
+          (update :next-id inc)))))
+
+(defn toggle-todo [db id]
+  (update db :todos
+          (fn [todos]
+            (mapv #(if (= (:id %) id) (assoc % :done? (not (:done? %))) %) todos))))
+
+(defn remove-todo [db id]
+  (update db :todos (fn [todos] (filterv #(not= (:id %) id) todos))))
+
+(defn rename-todo [db id title]
+  (let [title (str/trim (str title))]
+    (if (empty? title)
+      db
+      (update db :todos
+              (fn [todos]
+                (mapv #(if (= (:id %) id) (assoc % :title title) %) todos))))))
+
+(defn set-filter [db filter-id]
+  (assoc db :filter filter-id))
+
+(defn clear-done [db]
+  (update db :todos (fn [todos] (filterv #(not (:done? %)) todos))))
+
+(defn set-draft [db s]
+  (assoc db :draft s))
+
+(defn visible-todos [db]
+  (let [todos (:todos db)
+        f (:filter db)]
+    (case f
+      :active (filterv #(not (:done? %)) todos)
+      :done   (filterv #(:done? %) todos)
+      todos)))
+
+(defn stats [db]
+  (let [todos (:todos db)
+        done (count (filterv #(:done? %) todos))]
+    {:total (count todos) :done done :open (- (count todos) done)}))
+
+;; ---------------------------------------------------------------------------
+;; re-dash 注册：UI 走的标准路径
+;; ---------------------------------------------------------------------------
+
+(defn register! []
+  (rd/reg-event-db ::initialize (fn [_ _] initial-db))
+  (rd/reg-event-db ::add        (fn [db [_ title]] (add-todo db title)))
+  (rd/reg-event-db ::toggle     (fn [db [_ id]] (toggle-todo db id)))
+  (rd/reg-event-db ::remove     (fn [db [_ id]] (remove-todo db id)))
+  (rd/reg-event-db ::rename     (fn [db [_ id title]] (rename-todo db id title)))
+  (rd/reg-event-db ::set-filter (fn [db [_ f]] (set-filter db f)))
+  (rd/reg-event-db ::clear-done (fn [db _] (clear-done db)))
+  (rd/reg-event-db ::set-draft  (fn [db [_ s]] (set-draft db s)))
+
+  (rd/reg-sub ::visible (fn [db _] (visible-todos db)))
+  (rd/reg-sub ::filter  (fn [db _] (:filter db)))
+  (rd/reg-sub ::stats   (fn [db _] (stats db)))
+  (rd/reg-sub ::draft   (fn [db _] (:draft db))))

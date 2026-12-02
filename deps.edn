@@ -1,0 +1,9 @@
+{:paths ["src"]
+ :deps {tensegritics/clojuredart
+        {:git/url "https://github.com/tensegritics/ClojureDart.git"
+         :tag "0.9.20261002"
+         :sha "247b3c2c5f2af8378e49a8f1271fb4e45e4a6982"}
+        net.clojars.htihospitality/re-dash {:mvn/version "1.2.1"}}
+ :aliases {:cljd {:main-opts ["-m" "cljd.build"]}}
+ :cljd/opts {:kind :flutter
+             :main todo.main}}

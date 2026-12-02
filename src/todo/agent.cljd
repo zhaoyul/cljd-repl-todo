@@ -1,0 +1,56 @@
+(ns todo.agent
+  "REPL 控制面：给大模型 / 开发者的稳定 API。
+   cljd.user 默认 require 了 cljd.flutter.repl 的 pick!/mount! 和 material 的 m 别名，
+   所以 REPL 里可以直接写 (pick!)、(mount! ...)、(m/Text ...)。"
+  (:require [hti.re-dash.core :as rd]
+            [hti.re-dash.database.impl.app-db :as app-db]
+            [cljd.flutter.repl :as repl]
+            [todo.model :as model]))
+
+(defn state
+  "读取整个 app-db（re-dash 的全局原子）。"
+  [] @app-db/app-db)
+
+(defn transact!
+  "同步修改 app-db。f 是接收旧 db、返回新 db 的函数。
+   因为 re-dash 的订阅直接订阅这个 atom，改完 UI 会立刻重建。"
+  [f]
+  (swap! app-db/app-db f)
+  (state))
+
+(defn add! [title] (transact! #(model/add-todo % title)))
+(defn toggle! [id] (transact! #(model/toggle-todo % id)))
+(defn remove! [id] (transact! #(model/remove-todo % id)))
+(defn rename! [id title] (transact! #(model/rename-todo % id title)))
+(defn filter! [f] (transact! #(model/set-filter % f)))
+(defn clear-done! [] (transact! model/clear-done))
+(defn seed! []
+  (transact!
+    (fn [_]
+      (-> model/initial-db
+          (model/add-todo "用 REPL 读全局状态")
+          (model/add-todo "用 REPL 改全局状态")
+          (model/add-todo "让 UI 自己重渲染")
+          (model/toggle-todo 2)))))
+
+(defn dispatch!
+  "走标准 re-dash 事件队列（和 UI 按钮完全同一条路径）。异步，返回 :queued。"
+  [event-vec]
+  (rd/dispatch (vec event-vec))
+  :queued)
+
+(defn summary
+  "给大模型看的一屏摘要，避免打印整个 db 太啰嗦。"
+  []
+  (let [db (state)]
+    {:stats (model/stats db)
+     :filter (:filter db)
+     :todos (mapv (fn [{:keys [id title done?]}]
+                    {:id id :title title :done? done?})
+                  (model/visible-todos db))}))
+
+(defn mount!
+  "把 pick! 选中的 widget 换掉。典型用法：先 (pick!)，点一个 widget，再 (mount! ...)。
+   传 nil 则还原。"
+  ([w] (repl/mount! w))
+  ([] (repl/mount!)))

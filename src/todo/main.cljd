@@ -1,0 +1,33 @@
+(ns todo.main
+  (:require ["package:flutter/material.dart" :as m]
+            [cljd.flutter :as f]
+            [hti.re-dash.core :as rd]
+            [todo.model :as model]
+            [todo.view :as view]
+            [todo.agent :as agent]))
+
+(defn main []
+  (model/register!)
+  (rd/dispatch-sync [::model/initialize])
+  (agent/seed!)
+  (f/run
+    (m/MaterialApp
+      .title "REPL-driven Todo"
+      .debugShowCheckedModeBanner false
+      .theme (m/ThemeData
+               .colorSchemeSeed m/Colors.indigo
+               .useMaterial3 true
+               .scaffoldBackgroundColor m/Colors.grey.shade50)
+      .home
+      (m/Scaffold
+        .appBar
+        (m/AppBar
+          .title (m/Text "Todo"
+                   .style (m/TextStyle
+                            .fontSize 20.0
+                            .fontWeight m/FontWeight.w700
+                            .color m/Colors.grey.shade900))
+          .backgroundColor m/Colors.white
+          .elevation 0.0
+          .toolbarHeight 60.0)
+        .body view/view))))

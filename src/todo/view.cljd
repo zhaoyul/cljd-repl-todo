@@ -1,0 +1,205 @@
+(ns todo.view
+  (:require ["package:flutter/material.dart" :as m]
+            [cljd.flutter :as f]
+            [hti.re-dash.core :as rd]
+            [todo.model :as model]))
+
+(def accent m/Colors.indigo.shade600)
+(def ink m/Colors.grey.shade900)
+(def muted m/Colors.grey.shade600)
+
+(defn- stat-pill [label value]
+  (m/Container
+    .margin (m/EdgeInsets.only .right 8.0)
+    .padding (m/EdgeInsets.symmetric .horizontal 10.0 .vertical 4.0)
+    .decoration (m/BoxDecoration
+                  .color m/Colors.white
+                  .borderRadius (m/BorderRadius.circular 999.0))
+    .child
+    (m/Text (str label " " (str value))
+      .style (m/TextStyle
+               .fontSize 12.0
+               .fontWeight m/FontWeight.w700
+               .color accent))))
+
+(def hero
+  (f/widget
+    :watch [{:keys [total done open]} (rd/subscribe [::model/stats])]
+    (m/Container
+      .margin (m/EdgeInsets.only .bottom 18.0)
+      .padding (m/EdgeInsets.fromLTRB 20.0 22.0 20.0 20.0)
+      .decoration (m/BoxDecoration
+                    .color accent
+                    .borderRadius (m/BorderRadius.circular 22.0)
+                    .boxShadow [(m/BoxShadow
+                                  .color m/Colors.indigo.shade200
+                                  .blurRadius 18.0
+                                  .offset (m/Offset 0.0 8.0))])
+      .child
+      (m/Column
+        .crossAxisAlignment m/CrossAxisAlignment.start
+        .children
+        [(m/Text "今天的待办"
+           .style (m/TextStyle
+                    .fontSize 26.0
+                    .fontWeight m/FontWeight.w700
+                    .color m/Colors.white))
+         (m/SizedBox .height 6.0)
+         (m/Text (str "Todo · " (str total) " 条 / 完成 " (str done) " / 剩余 " (str open))
+           .style (m/TextStyle
+                    .fontSize 13.0
+                    .color m/Colors.indigo.shade100))
+         (m/SizedBox .height 14.0)
+         (m/Row
+           .children
+           [(stat-pill "全部" total)
+            (stat-pill "完成" done)
+            (stat-pill "剩余" open)])]))))
+
+(defn- filter-chip [label id filter-id]
+  (m/ChoiceChip
+    .label (m/Text (str label))
+    .selected (= filter-id id)
+    .selectedColor accent
+    .showCheckmark false
+    .onSelected (fn [_]
+                  (when (not= filter-id id)
+                    (rd/dispatch [::model/set-filter id])))))
+
+(def filters
+  (f/widget
+    :watch [filter-id (rd/subscribe [::model/filter])]
+    (m/Row
+      .mainAxisAlignment m/MainAxisAlignment.start
+      .children
+      [(filter-chip "全部" :all filter-id)
+       (filter-chip "待办" :active filter-id)
+       (filter-chip "已完成" :done filter-id)])))
+
+(defn- todo-tile [todo]
+  (let [done? (:done? todo)]
+    (m/Container
+      .margin (m/EdgeInsets.only .bottom 10.0)
+      .decoration (m/BoxDecoration
+                    .color m/Colors.white
+                    .borderRadius (m/BorderRadius.circular 16.0)
+                    .boxShadow [(m/BoxShadow
+                                  .color m/Colors.grey.shade200
+                                  .blurRadius 10.0
+                                  .offset (m/Offset 0.0 3.0))])
+      .child
+      (m/ListTile
+        .leading
+        (m/Checkbox
+          .value (if done? true false)
+          .activeColor accent
+          .onChanged (fn [_]
+                       (rd/dispatch [::model/toggle (:id todo)])))
+        .title
+        (m/Text (str (:title todo))
+          .style (m/TextStyle
+                   .fontSize 15.0
+                   .fontWeight m/FontWeight.w600
+                   .color (if done? muted ink)
+                   .decoration (if done?
+                                 m/TextDecoration.lineThrough
+                                 m/TextDecoration.none)))
+        .subtitle
+        (m/Text (str "#" (str (:id todo)))
+          .style (m/TextStyle .fontSize 12.0 .color muted))
+        .trailing
+        (m/IconButton
+          .icon (m/Icon m/Icons.delete_outline .color m/Colors.grey.shade500)
+          .tooltip "删除"
+          .onPressed (fn []
+                       (rd/dispatch [::model/remove (:id todo)])))))))
+
+(def todo-list
+  (f/widget
+    :watch [todos (rd/subscribe [::model/visible])]
+    (if (= 0 (count todos))
+      (m/Center
+        .child
+        (m/Column
+          .mainAxisSize m/MainAxisSize.min
+          .children
+          [(m/Icon m/Icons.check_circle_outline
+             .size 56.0
+             .color m/Colors.grey.shade300)
+           (m/SizedBox .height 12.0)
+           (m/Text "这里空空的，添加一件事吧"
+             .style (m/TextStyle .fontSize 14.0 .color muted))]))
+      (m/ListView.builder
+        .padding (m/EdgeInsets.only .bottom 8.0)
+        .itemCount (count todos)
+        .itemBuilder
+        (f/build [idx]
+          (todo-tile (get todos idx)))))))
+
+(def composer
+  (f/widget
+    :managed [controller (m/TextEditingController)]
+    :watch [draft (rd/subscribe [::model/draft])]
+    (m/Container
+      .decoration (m/BoxDecoration
+                    .color m/Colors.white
+                    .boxShadow [(m/BoxShadow
+                                  .color m/Colors.grey.shade200
+                                  .blurRadius 12.0
+                                  .offset (m/Offset 0.0 -3.0))])
+      .padding (m/EdgeInsets.fromLTRB 18.0 14.0 18.0 16.0)
+      .child
+      (m/Row
+        .crossAxisAlignment m/CrossAxisAlignment.center
+        .children
+        [(m/Expanded
+           .child
+           (m/TextField
+             .controller controller
+             .style (m/TextStyle .fontSize 15.0 .color ink)
+             .decoration
+             (m/InputDecoration
+               .hintText "写点什么，回车添加"
+               .prefixIcon (m/Icon m/Icons.edit .color muted)
+               .filled true
+               .fillColor m/Colors.grey.shade50
+               .contentPadding (m/EdgeInsets.symmetric
+                                 .horizontal 14.0 .vertical 12.0)
+               .border
+               (m/OutlineInputBorder
+                 .borderRadius (m/BorderRadius.circular 14.0)
+                 .borderSide (m/BorderSide .color m/Colors.grey.shade300)))
+             .onChanged (fn [s]
+                          (rd/dispatch [::model/set-draft s]))
+             .onSubmitted (fn [s]
+                            (rd/dispatch [::model/add s])
+                            (.clear controller))))
+         (m/SizedBox .width 10.0)
+         (m/Container
+           .decoration (m/BoxDecoration
+                         .color accent
+                         .borderRadius (m/BorderRadius.circular 14.0))
+           .child
+           (m/IconButton
+             .icon (m/Icon m/Icons.add .color m/Colors.white)
+             .tooltip "添加"
+             .onPressed (fn []
+                          (rd/dispatch [::model/add draft])
+                          (.clear controller))))]))))
+
+(def view
+  (m/Column
+    .crossAxisAlignment m/CrossAxisAlignment.stretch
+    .children
+    [(m/Padding
+       .padding (m/EdgeInsets.only .left 18.0 .right 18.0 .top 18.0 .bottom 12.0)
+       .child hero)
+     (m/Padding
+       .padding (m/EdgeInsets.symmetric .horizontal 18.0)
+       .child filters)
+     (m/Expanded
+       .child
+       (m/Padding
+         .padding (m/EdgeInsets.symmetric .horizontal 18.0 .vertical 12.0)
+         .child todo-list))
+     composer]))
